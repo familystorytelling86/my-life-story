@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My Life Story">
+<meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>My Life Story</title>
+<script>
+/* ============================================================
+   PASTE YOUR GOOGLE WEB APP URL BETWEEN THE QUOTES BELOW.
+   It is the address from Apps Script that ends in /exec
+   ============================================================ */
+const SERVER = "https://script.google.com/macros/s/AKfycbwE8Cqp7zM_hkhMnnkmaGWAF8dGPo1Ehj6zlZCWDnEX9m8hb-8k1lkkXT00W0WOBMKk/exec";
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=DM+Serif+Display&display=swap">
+<style>
+/* Layout idea: one job per screen, one column, every control a full-width bar big enough for an unsteady thumb. */
+:root{color-scheme:light;--paper:#f3f5f8;--card:#ffffff;--ink:#14213d;--soft:#46536e;--line:#c3cbd9;--accent:#1f4e8c;--on-accent:#ffffff;--gold:#b97a00;--rec:#b3261e;--on-rec:#ffffff;
+--display:"DM Serif Display",Georgia,serif;--body:"Atkinson Hyperlegible",Verdana,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:clamp(20px,2.6vw,26px);line-height:1.45}
+main{max-width:860px;margin:0 auto;padding:clamp(18px,4vw,44px) clamp(16px,4vw,40px) 64px;display:flex;flex-direction:column;gap:28px}
+h1,h2{font-family:var(--display);font-weight:400;line-height:1.15;margin:0}
+h1{font-size:clamp(2rem,6vw,3.2rem)}h2{font-size:clamp(1.7rem,5vw,2.6rem)}
+p{margin:0}.soft{color:var(--soft)}
+button{font:inherit;color:inherit;cursor:pointer;border-radius:18px;border:3px solid var(--line);background:var(--card);padding:22px 26px;min-height:92px;text-align:left;width:100%}
+button:focus-visible{outline:5px solid var(--gold);outline-offset:4px}
+.stack{display:flex;flex-direction:column;gap:18px}
+.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:700;text-align:center;font-size:1.25em}
+.centre{text-align:center;font-weight:700}
+.back{width:auto;align-self:flex-start;min-height:72px;font-weight:700}
+[hidden]{display:none!important}
+.note{border-left:8px solid var(--gold);background:var(--card);padding:14px 18px;border-radius:8px;color:var(--ink)}
+.tech{font-size:.6em;color:var(--soft)}
+.themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+.themes button{display:flex;flex-direction:column;gap:6px}
+.themes b{font-family:var(--display);font-weight:400;font-size:1.45em;line-height:1.15}
+.count{font-size:.8em;color:var(--soft)}
+.qlist button{display:flex;gap:16px;align-items:center;justify-content:space-between}
+.told{flex:none;font-size:.75em;font-weight:700;color:var(--gold);border:3px solid var(--gold);border-radius:999px;padding:4px 14px}
+.question{font-family:var(--display);font-size:clamp(1.8rem,5.4vw,3rem);line-height:1.2}
+.recbtn{background:var(--rec);color:var(--on-rec);border-color:var(--rec);font-weight:700;text-align:center;font-size:1.5em;min-height:150px;border-radius:28px}
+.big{min-height:150px;font-size:1.5em}
+.live{display:flex;align-items:center;gap:16px;font-weight:700;font-size:1.3em;color:var(--rec)}
+.dot{width:26px;height:26px;border-radius:50%;background:var(--rec);animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+#clock{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<section id="loading" class="stack">
+  <h1>Getting your questions ready&hellip;</h1>
+  <p id="loadHelp" class="note" hidden>This is taking a while. Please check the Wi-Fi. It will keep trying by itself.</p>
+  <p id="loadTech" class="tech"></p>
+</section>
+
+<section id="home" class="stack" hidden>
+  <h1>Hello, <span data-name></span>.<br>Which story shall we tell today?</h1>
+  <p class="soft">Press a subject. Then choose a question.</p>
+  <div id="themes" class="themes"></div>
+</section>
+
+<section id="theme" class="stack" hidden>
+  <button class="back" data-go="home">&larr; Back to subjects</button>
+  <h2 id="themeTitle"></h2>
+  <p class="soft">Press the question you would like to answer.</p>
+  <div id="qlist" class="qlist stack"></div>
+</section>
+
+<section id="ask" class="stack" hidden>
+  <button class="back" data-go="theme">&larr; Choose a different question</button>
+  <p class="question" data-q></p>
+  <p class="soft">Take your time. When you are ready, press the red button and start talking.</p>
+  <p id="micHelp" class="note" hidden>The microphone is not switched on, so I cannot record yet. Please ask for help with the iPad.<br><span id="micTech" class="tech"></span></p>
+  <p id="quiet" class="note" hidden>I did not hear anything that time. Please try again.</p>
+  <button id="start" class="recbtn">Start recording</button>
+</section>
+
+<section id="rec" class="stack" hidden>
+  <p class="live"><span class="dot"></span><span>Recording <span id="clock">0:00</span></span></p>
+  <p class="question" data-q></p>
+  <p class="soft">Talk for as long as you like. Pauses are fine.</p>
+  <button id="stop" class="primary big">I have finished</button>
+</section>
+
+<section id="saving" class="stack" hidden>
+  <h2>Saving your story&hellip;</h2>
+  <p>Please keep the iPad open. This takes a moment.</p>
+  <p id="waiting" class="note" hidden>Waiting for the internet. Keep the iPad open and this will carry on by itself.</p>
+</section>
+
+<section id="done" class="stack" hidden>
+  <h2>Thank you. Your story is saved.</h2>
+  <p class="soft" id="doneLine"></p>
+  <button class="primary" data-go="home">Tell another story</button>
+  <button class="centre" data-go="bye">Stop for today</button>
+</section>
+
+<section id="bye" class="stack" hidden>
+  <h2>That is all for today.<br>See you next time, <span data-name></span>.</h2>
+  <p class="soft">You can put the iPad down now.</p>
+  <button class="primary" data-go="home">Start again</button>
+</section>
+
+</main>
+<script>
+const WHO = new URLSearchParams(location.search).get('who') || '';
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* Talks to the Google script. Sent as plain text so the browser does not need a pre-check request. */
+async function call(action, payload) {
+  const r = await fetch(SERVER, {
+    method: 'POST', redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action: action, who: WHO }, payload || {}))
+  });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Server error');
+  return j.result;
+}
+const toB64 = blob => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(String(r.result).split(',')[1] || '');
+  r.onerror = () => rej(r.error);
+  r.readAsDataURL(blob);
+});
+
+let CONFIG = { name: '', themes: [], told: {} }, told = {};
+let cur = { t: 0, i: 0 };
+let stream = null, recorder = null, mime = 'audio/mp4', wake = null;
+let sid = '', pending = [], queue = [], nextIndex = 0, pumping = false, finishing = false, finished = false;
+let timer = null, cutTimer = null, secs = 0;
+
+function show(id) {
+  for (const s of document.querySelectorAll('main>section')) s.hidden = s.id !== id;
+  window.scrollTo(0, 0);
+  if (id === 'home') drawHome();
+}
+function drawHome() {
+  const box = $('themes'); box.textContent = '';
+  CONFIG.themes.forEach((th, t) => {
+    const n = th.questions.length, done = th.questions.filter(q => told[q]).length;
+    const b = document.createElement('button');
+    const title = document.createElement('b'); title.textContent = th.title;
+    const c = document.createElement('span'); c.className = 'count';
+    c.textContent = done ? done + ' of ' + n + ' told' : n + ' questions';
+    b.append(title, c); b.onclick = () => openTheme(t); box.append(b);
+  });
+}
+function openTheme(t) {
+  cur.t = t; const th = CONFIG.themes[t];
+  $('themeTitle').textContent = th.title;
+  const box = $('qlist'); box.textContent = '';
+  th.questions.forEach((q, i) => {
+    const b = document.createElement('button');
+    const s = document.createElement('span'); s.textContent = q; b.append(s);
+    if (told[q]) { const m = document.createElement('span'); m.className = 'told'; m.textContent = 'Told'; b.append(m); }
+    b.onclick = () => openQ(i); box.append(b);
+  });
+  show('theme');
+}
+function question() { return CONFIG.themes[cur.t].questions[cur.i]; }
+function openQ(i) {
+  cur.i = i;
+  for (const el of document.querySelectorAll('[data-q]')) el.textContent = question();
+  $('micHelp').hidden = true; $('quiet').hidden = true;
+  show('ask');
+}
+
+/* Recording. Audio is cut into pieces about once a minute and sent as it goes,
+   so most of a long story is already safe before he presses the finish button. */
+function tick() { secs++; $('clock').textContent = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'); }
+function newId() { let s = ''; while (s.length < 20) s += Math.random().toString(36).slice(2); return s.slice(0, 20); }
+function cut() {
+  if (!pending.length) return;
+  queue.push({ index: nextIndex++, blob: new Blob(pending) });
+  pending = []; pump();
+}
+async function pump() {
+  if (pumping) return; pumping = true;
+  while (queue.length) {
+    const p = queue[0];
+    try {
+      const b64 = await toB64(p.blob);
+      await call('savePart', { sessionId: sid, index: p.index, data: b64, mime: mime });
+      queue.shift(); $('waiting').hidden = true;
+    } catch (e) { $('waiting').hidden = false; await sleep(5000); }
+  }
+  pumping = false;
+  if (finishing && !finished) finish();
+}
+async function finish() {
+  finished = true;
+  if (!nextIndex) { $('quiet').hidden = false; show('ask'); return; }
+  const th = CONFIG.themes[cur.t], q = question();
+  for (;;) {
+    try {
+      await call('finishStory', { sessionId: sid, meta: { parts: nextIndex, mime: mime, theme: th.title, question: q, seconds: secs } });
+      break;
+    } catch (e) { $('waiting').hidden = false; await sleep(5000); }
+  }
+  told[q] = 1;
+  const m = Math.floor(secs / 60), s = secs % 60;
+  $('doneLine').textContent = 'You talked for ' + (m ? m + (m === 1 ? ' minute' : ' minutes') + ' and ' : '') + s + (s === 1 ? ' second' : ' seconds') + '.';
+  show('done');
+}
+async function start() {
+  $('micHelp').hidden = true; $('quiet').hidden = true;
+  try {
+    if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error('This browser cannot record');
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    try { recorder = new MediaRecorder(stream, { audioBitsPerSecond: 64000 }); }
+    catch (e) { recorder = new MediaRecorder(stream); }
+  } catch (e) {
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    $('micTech').textContent = 'Detail for the family: ' + ((e && (e.name + ': ' + e.message)) || 'unknown');
+    $('micHelp').hidden = false; return;
+  }
+  mime = recorder.mimeType || 'audio/mp4';
+  sid = newId(); pending = []; queue = []; nextIndex = 0; finishing = false; finished = false; secs = 0;
+  $('clock').textContent = '0:00'; $('waiting').hidden = true;
+  recorder.ondataavailable = e => { if (e.data && e.data.size) pending.push(e.data); };
+  recorder.onstop = () => {
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    cut(); finishing = true; pump();
+  };
+  recorder.start(5000);
+  timer = setInterval(tick, 1000);
+  cutTimer = setInterval(cut, 60000);
+  try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
+  show('rec');
+}
+function stop() {
+  clearInterval(timer); clearInterval(cutTimer);
+  try { if (wake) wake.release(); } catch (e) {} wake = null;
+  show('saving');
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+  else { finishing = true; pump(); }
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-go]'); if (!b) return;
+  if (b.dataset.go === 'theme') openTheme(cur.t); else show(b.dataset.go);
+});
+$('start').onclick = start; $('stop').onclick = stop;
+
+/* Start-up: fetch his name, questions and which ones are already told. Keeps trying if the Wi-Fi is down. */
+(async function boot() {
+  if (SERVER.indexOf('http') !== 0) {
+    $('loadTech').textContent = 'Setup is not finished: the Google web app URL has not been pasted into this page.';
+    return;
+  }
+  for (let tries = 0; ; tries++) {
+    try {
+      CONFIG = await call('config');
+      told = CONFIG.told || {};
+      for (const el of document.querySelectorAll('[data-name]')) el.textContent = CONFIG.name;
+      document.title = CONFIG.name + "'s stories";
+      show('home');
+      return;
+    } catch (e) {
+      if (tries >= 1) $('loadHelp').hidden = false;
+      $('loadTech').textContent = 'Detail for the family: ' + ((e && e.message) || 'unknown');
+      await sleep(4000);
+    }
+  }
+})();
+</script>
+</body>
+</html>
