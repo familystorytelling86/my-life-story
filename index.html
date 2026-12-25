@@ -42,6 +42,7 @@ button:focus-visible{outline:5px solid var(--gold);outline-offset:4px}
 .qlist button{display:flex;gap:16px;align-items:center;justify-content:space-between}
 .told{flex:none;font-size:.75em;font-weight:700;color:var(--gold);border:3px solid var(--gold);border-radius:999px;padding:4px 14px}
 .question{font-family:var(--display);font-size:clamp(1.8rem,5.4vw,3rem);line-height:1.2}
+.own{border:3px dashed var(--gold);text-align:center;font-weight:700;font-size:1.15em}
 .recbtn{background:var(--rec);color:var(--on-rec);border-color:var(--rec);font-weight:700;text-align:center;font-size:1.5em;min-height:150px;border-radius:28px}
 .big{min-height:150px;font-size:1.5em}
 .live{display:flex;align-items:center;gap:16px;font-weight:700;font-size:1.3em;color:var(--rec)}
@@ -64,6 +65,8 @@ button:focus-visible{outline:5px solid var(--gold);outline-offset:4px}
   <h1>Hello, <span data-name></span>.<br>Which story shall we tell today?</h1>
   <p class="soft">Press a subject. Then choose a question.</p>
   <div id="themes" class="themes"></div>
+  <p class="soft">Or, if something else has come to mind:</p>
+  <button id="own" class="own">I have a story of my own to tell</button>
 </section>
 
 <section id="theme" class="stack" hidden>
@@ -74,7 +77,7 @@ button:focus-visible{outline:5px solid var(--gold);outline-offset:4px}
 </section>
 
 <section id="ask" class="stack" hidden>
-  <button class="back" data-go="theme">&larr; Choose a different question</button>
+  <button id="askBack" class="back" data-go="theme">&larr; Choose a different question</button>
   <p class="question" data-q></p>
   <p class="soft">Take your time. When you are ready, press the red button and start talking.</p>
   <p id="micHelp" class="note" hidden>The microphone is not switched on, so I cannot record yet. Please ask for help with the iPad.<br><span id="micTech" class="tech"></span></p>
@@ -135,6 +138,8 @@ const toB64 = blob => new Promise((res, rej) => {
 
 let CONFIG = { name: '', themes: [], told: {} }, told = {};
 let cur = { t: 0, i: 0 };
+let free = false; /* true when he is telling a story of his own, with no set question */
+const FREE_SUBJECT = 'My own story', FREE_QUESTION = 'A story of my own', FREE_PROMPT = 'Tell any story you like.';
 let stream = null, recorder = null, mime = 'audio/mp4', wake = null;
 let sid = '', pending = [], queue = [], nextIndex = 0, pumping = false, finishing = false, finished = false;
 let timer = null, cutTimer = null, secs = 0;
@@ -167,12 +172,18 @@ function openTheme(t) {
   });
   show('theme');
 }
-function question() { return CONFIG.themes[cur.t].questions[cur.i]; }
-function openQ(i) {
-  cur.i = i;
-  for (const el of document.querySelectorAll('[data-q]')) el.textContent = question();
+function question() { return free ? FREE_QUESTION : CONFIG.themes[cur.t].questions[cur.i]; }
+function subject() { return free ? FREE_SUBJECT : CONFIG.themes[cur.t].title; }
+function showAsk(text, backLabel) {
+  for (const el of document.querySelectorAll('[data-q]')) el.textContent = text;
+  $('askBack').textContent = backLabel;
   $('micHelp').hidden = true; $('quiet').hidden = true;
   show('ask');
+}
+function openOwn() { free = true; showAsk(FREE_PROMPT, '\u2190 Back to subjects'); }
+function openQ(i) {
+  free = false; cur.i = i;
+  showAsk(question(), '\u2190 Choose a different question');
 }
 
 /* Recording. Audio is cut into pieces about once a minute and sent as it goes,
@@ -200,14 +211,14 @@ async function pump() {
 async function finish() {
   finished = true;
   if (!nextIndex) { $('quiet').hidden = false; show('ask'); return; }
-  const th = CONFIG.themes[cur.t], q = question();
+  const q = question();
   for (;;) {
     try {
-      await call('finishStory', { sessionId: sid, meta: { parts: nextIndex, mime: mime, theme: th.title, question: q, seconds: secs } });
+      await call('finishStory', { sessionId: sid, meta: { parts: nextIndex, mime: mime, theme: subject(), question: q, seconds: secs } });
       break;
     } catch (e) { $('waiting').hidden = false; await sleep(5000); }
   }
-  told[q] = 1;
+  if (!free) told[q] = 1;
   const m = Math.floor(secs / 60), s = secs % 60;
   $('doneLine').textContent = 'You talked for ' + (m ? m + (m === 1 ? ' minute' : ' minutes') + ' and ' : '') + s + (s === 1 ? ' second' : ' seconds') + '.';
   show('done');
@@ -248,9 +259,9 @@ function stop() {
 
 document.addEventListener('click', e => {
   const b = e.target.closest('button[data-go]'); if (!b) return;
-  if (b.dataset.go === 'theme') openTheme(cur.t); else show(b.dataset.go);
+  if (b.dataset.go === 'theme') { if (free) show('home'); else openTheme(cur.t); } else show(b.dataset.go);
 });
-$('start').onclick = start; $('stop').onclick = stop;
+$('start').onclick = start; $('stop').onclick = stop; $('own').onclick = openOwn;
 
 /* Start-up: fetch his name, questions and which ones are already told. Keeps trying if the Wi-Fi is down. */
 (async function boot() {
