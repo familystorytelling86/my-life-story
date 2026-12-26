@@ -107,7 +107,8 @@ button:focus-visible{outline:5px solid var(--gold);outline-offset:4px}
 
 <section id="bye" class="stack" hidden>
   <h2>That is all for today.<br>See you next time, <span data-name></span>.</h2>
-  <p class="soft">You can put the iPad down now.</p>
+  <p class="soft">You can put the iPad down now. There is nothing to close.</p>
+  <p class="soft">To go back to FaceTime and your other pictures, press the round button on the iPad once.</p>
   <button class="primary" data-go="home">Start again</button>
 </section>
 
@@ -262,6 +263,18 @@ document.addEventListener('click', e => {
   if (b.dataset.go === 'theme') { if (free) show('home'); else openTheme(cur.t); } else show(b.dataset.go);
 });
 $('start').onclick = start; $('stop').onclick = stop; $('own').onclick = openOwn;
+
+/* Coming back later: if the page has been out of sight for a couple of minutes, start again from the
+   first screen with fresh questions, so he never has to close anything. Never interrupts a recording. */
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  const sec = document.querySelector('main>section:not([hidden])');
+  const busy = sec && (sec.id === 'rec' || sec.id === 'saving' || sec.id === 'loading');
+  if (busy || !hiddenAt || Date.now() - hiddenAt < 120000) return;
+  show('home');
+  try { const c = await call('config'); CONFIG = c; told = c.told || {}; drawHome(); } catch (e) {}
+});
 
 /* Start-up: fetch his name, questions and which ones are already told. Keeps trying if the Wi-Fi is down. */
 (async function boot() {
