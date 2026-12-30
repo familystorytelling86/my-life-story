@@ -137,13 +137,20 @@ const toB64 = blob => new Promise((res, rej) => {
   r.readAsDataURL(blob);
 });
 
+/* A simple diary of what happens, written to the "Log" tab of the family's question sheet,
+   so the family can see what went on without having to ask. Never holds up the recorder. */
+const DEVICE = (navigator.userAgent || '').slice(0, 220) + (navigator.standalone ? ' | opened from the Home Screen icon' : ' | opened in the browser');
+function log(event, detail) {
+  try { call('log', { event: event, detail: detail || '', session: sid, device: DEVICE }).catch(() => {}); } catch (e) {}
+}
+
 let CONFIG = { name: '', themes: [], told: {} }, told = {};
 let cur = { t: 0, i: 0 };
 let free = false; /* true when he is telling a story of his own, with no set question */
 const FREE_SUBJECT = 'My own story', FREE_QUESTION = 'A story of my own', FREE_PROMPT = 'Tell any story you like.';
 let stream = null, recorder = null, mime = 'audio/mp4', wake = null;
 let sid = '', pending = [], queue = [], nextIndex = 0, pumping = false, finishing = false, finished = false;
-let timer = null, cutTimer = null, secs = 0;
+let timer = null, cutTimer = null, firstCut = null, secs = 0, stopped = true;
 
 function show(id) {
   for (const s of document.querySelectorAll('main>section')) s.hidden = s.id !== id;
@@ -187,8 +194,8 @@ function openQ(i) {
   showAsk(question(), '\u2190 Choose a different question');
 }
 
-/* Recording. Audio is cut into pieces about once a minute and sent as it goes,
-   so most of a long story is already safe before he presses the finish button. */
+/* Recording. The first piece of audio is sent after ten seconds and another every thirty seconds,
+   so even a short or unfinished story leaves something safe in Drive. */
 function tick() { secs++; $('clock').textContent = Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0'); }
 function newId() { let s = ''; while (s.length < 20) s += Math.random().toString(36).slice(2); return s.slice(0, 20); }
 function cut() {
@@ -211,7 +218,7 @@ async function pump() {
 }
 async function finish() {
   finished = true;
-  if (!nextIndex) { $('quiet').hidden = false; show('ask'); return; }
+  if (!nextIndex) { log('Nothing was recorded'); $('quiet').hidden = false; show('ask'); return; }
   const q = question();
   for (;;) {
     try {
@@ -222,10 +229,13 @@ async function finish() {
   if (!free) told[q] = 1;
   const m = Math.floor(secs / 60), s = secs % 60;
   $('doneLine').textContent = 'You talked for ' + (m ? m + (m === 1 ? ' minute' : ' minutes') + ' and ' : '') + s + (s === 1 ? ' second' : ' seconds') + '.';
+  log('Story saved', nextIndex + (nextIndex === 1 ? ' piece, ' : ' pieces, ') + secs + ' seconds');
   show('done');
 }
 async function start() {
   $('micHelp').hidden = true; $('quiet').hidden = true;
+  sid = newId();
+  log('Red button pressed', subject() + ' / ' + question());
   try {
     if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error('This browser cannot record');
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -234,24 +244,31 @@ async function start() {
   } catch (e) {
     if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
     $('micTech').textContent = 'Detail for the family: ' + ((e && (e.name + ': ' + e.message)) || 'unknown');
+    log('Microphone problem', (e && (e.name + ': ' + e.message)) || 'unknown');
     $('micHelp').hidden = false; return;
   }
   mime = recorder.mimeType || 'audio/mp4';
-  sid = newId(); pending = []; queue = []; nextIndex = 0; finishing = false; finished = false; secs = 0;
+  pending = []; queue = []; nextIndex = 0; finishing = false; finished = false; secs = 0; stopped = false;
   $('clock').textContent = '0:00'; $('waiting').hidden = true;
   recorder.ondataavailable = e => { if (e.data && e.data.size) pending.push(e.data); };
   recorder.onstop = () => {
     if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
     cut(); finishing = true; pump();
   };
+  const track = stream.getAudioTracks()[0];
+  if (track) track.onended = () => { if (!stopped) { log('Recording was cut short by the iPad', secs + ' seconds in'); stop(); } };
   recorder.start(5000);
   timer = setInterval(tick, 1000);
-  cutTimer = setInterval(cut, 60000);
+  firstCut = setTimeout(cut, 10000);
+  cutTimer = setInterval(cut, 30000);
+  log('Recording started', subject() + ' / ' + question() + ' | ' + mime);
   try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
   show('rec');
 }
 function stop() {
-  clearInterval(timer); clearInterval(cutTimer);
+  if (stopped) return; stopped = true;
+  clearInterval(timer); clearInterval(cutTimer); clearTimeout(firstCut);
+  log('Finishing', secs + ' seconds recorded');
   try { if (wake) wake.release(); } catch (e) {} wake = null;
   show('saving');
   if (recorder && recorder.state !== 'inactive') recorder.stop();
@@ -268,11 +285,28 @@ $('start').onclick = start; $('stop').onclick = stop; $('own').onclick = openOwn
    first screen with fresh questions, so he never has to close anything. Never interrupts a recording. */
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', async () => {
-  if (document.hidden) { hiddenAt = Date.now(); return; }
   const sec = document.querySelector('main>section:not([hidden])');
-  const busy = sec && (sec.id === 'rec' || sec.id === 'saving' || sec.id === 'loading');
-  if (busy || !hiddenAt || Date.now() - hiddenAt < 120000) return;
+  const id = sec ? sec.id : '';
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    if (id === 'rec') {
+      /* He has left the app in the middle of a story: push out whatever has been recorded so far. */
+      log('Left the app while recording', secs + ' seconds in');
+      try { recorder.requestData(); } catch (e) {}
+      setTimeout(cut, 300);
+    }
+    return;
+  }
+  const away = hiddenAt ? Date.now() - hiddenAt : 0;
+  if (id === 'rec') {
+    const track = stream && stream.getAudioTracks()[0];
+    const dead = !recorder || recorder.state === 'inactive' || !track || track.readyState === 'ended';
+    if (dead || away > 30000) { log('Came back after leaving mid-story, saving what there is', secs + ' seconds'); stop(); }
+    return;
+  }
+  if (id === 'saving' || id === 'loading' || away < 120000) return;
   show('home');
+  log('App reopened');
   try { const c = await call('config'); CONFIG = c; told = c.told || {}; drawHome(); } catch (e) {}
 });
 
@@ -289,6 +323,7 @@ document.addEventListener('visibilitychange', async () => {
       for (const el of document.querySelectorAll('[data-name]')) el.textContent = CONFIG.name;
       document.title = CONFIG.name + "'s stories";
       show('home');
+      log('App opened');
       return;
     } catch (e) {
       if (tries >= 1) $('loadHelp').hidden = false;
